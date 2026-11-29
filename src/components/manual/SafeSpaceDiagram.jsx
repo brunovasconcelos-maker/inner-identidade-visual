@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useObjectUrl } from '../../hooks/useObjectUrl.js'
 import { useFontPreview } from '../../utils/fonts.js'
-import { visibleBounds } from '../../utils/imageColor.js'
+import { measureLogo, visibleBounds } from '../../utils/imageColor.js'
 
 // Box of the Figma frames: 580 x 360.
 const BOX = { width: 580, height: 360 }
@@ -39,26 +39,48 @@ function useCapRatio(letter, font) {
   return ratio
 }
 
-// The logo with its safe space: inner rectangle on the visible bounds, outer rectangle
-// expanded by `s` on all sides, the reference letter in each gap and a crossed square of
-// s x s in each corner. Drawn as SVG, so it scales with its box.
-export default function SafeSpaceDiagram({ file, identity, letter, area }) {
-  // The logo area is centered in the box (Figma: 255.008 x 197 for the principal logo).
-  const AREA = {
-    x: (BOX.width - area[0]) / 2,
-    y: (BOX.height - area[1]) / 2,
-    width: area[0],
-    height: area[1],
+// Measures the logo for the diagram. The bounds come from the pixels rendered at the exact size
+// the logo is drawn (alpha > 8), and the size is reduced until the whole diagram (the outer
+// rectangle included) fits the box with its padding, measuring again at every size. The letter
+// height `s` comes from the high resolution analysis of the file (the main wordmark row).
+// Returns { image: { width, height }, inner: { x, y, width, height } (pixels of the image), s }.
+async function measureDiagram(file, area) {
+  const base = await visibleBounds(file)
+  const availWidth = BOX.width - 2 * PADDING
+  const availHeight = BOX.height - 2 * PADDING
+  // The logo is contained in its area, never stretched.
+  const drawn = Math.min(area[0], area[1] * base.ratio)
+  let width = Math.max(1, Math.round(drawn))
+  let height = Math.max(1, Math.round(drawn / base.ratio))
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const bounds = await measureLogo(file, width, height)
+    const inner = { x: bounds.x0, y: bounds.y0, width: bounds.x1 - bounds.x0, height: bounds.y1 - bounds.y0 }
+    const s =
+      base.letterHeight !== null
+        ? base.letterHeight * height
+        : FALLBACK_RATIO * Math.min(inner.width, inner.height)
+    const need = Math.min(1, availWidth / (inner.width + 2 * s), availHeight / (inner.height + 2 * s))
+    if (need >= 0.999 || attempt === 4 || width <= 1 || height <= 1) return { image: { width, height }, inner, s }
+    width = Math.max(1, Math.floor(width * need))
+    height = Math.max(1, Math.floor(height * need))
   }
+  return null
+}
+
+// The logo with its safe space: inner rectangle exactly on the visible pixels of the logo,
+// outer rectangle expanded by `s` on all sides, the reference letter in each gap and a crossed
+// square of s x s in each corner. Drawn as SVG, so it scales with its box; centered in the box.
+export default function SafeSpaceDiagram({ file, identity, letter, area }) {
   const url = useObjectUrl(file)
-  const [bounds, setBounds] = useState(null)
+  const [model, setModel] = useState(null)
   useEffect(() => {
     let alive = true
-    visibleBounds(file).then((value) => alive && setBounds(value))
+    setModel(null)
+    measureDiagram(file, area).then((value) => alive && setModel(value))
     return () => {
       alive = false
     }
-  }, [file])
+  }, [file, area])
 
   const principalFont = identity.tipografia.find((font) => font.type === 'principal')
   const preview = useFontPreview(principalFont || null, principalFont ? principalFont.selectedWeights : null)
@@ -67,41 +89,31 @@ export default function SafeSpaceDiagram({ file, identity, letter, area }) {
     : { fontFamily: 'Inter, sans-serif', weight: 700, italic: false, ready: true }
   const capRatio = useCapRatio(letter, font)
 
-  if (!url || !bounds) return <svg className="manual-safe" viewBox={`0 0 ${BOX.width} ${BOX.height}`} />
+  if (!url || !model) return <svg className="manual-safe" viewBox={`0 0 ${BOX.width} ${BOX.height}`} />
 
-  // The logo is contained in its area, never stretched.
-  const scale = Math.min(AREA.width, AREA.height * bounds.ratio) / bounds.ratio
-  const drawnHeight = scale
-  const drawnWidth = scale * bounds.ratio
-  const image = {
-    x: AREA.x + (AREA.width - drawnWidth) / 2,
-    y: AREA.y + (AREA.height - drawnHeight) / 2,
-    width: drawnWidth,
-    height: drawnHeight,
-  }
-  const inner = {
-    x: image.x + bounds.x0 * image.width,
-    y: image.y + bounds.y0 * image.height,
-    width: (bounds.x1 - bounds.x0) * image.width,
-    height: (bounds.y1 - bounds.y0) * image.height,
-  }
-  const s =
-    bounds.letterHeight !== null
-      ? bounds.letterHeight * image.height
-      : FALLBACK_RATIO * Math.min(inner.width, inner.height)
-  const outer = { x: inner.x - s, y: inner.y - s, width: inner.width + 2 * s, height: inner.height + 2 * s }
+  // The diagram is centered in the box: the logo is placed so that the outer rectangle is.
+  const { s } = model
+  const outerWidth = model.inner.width + 2 * s
+  const outerHeight = model.inner.height + 2 * s
+  const originX = (BOX.width - outerWidth) / 2 + s - model.inner.x
+  const originY = (BOX.height - outerHeight) / 2 + s - model.inner.y
+  const image = { x: originX, y: originY, width: model.image.width, height: model.image.height }
+  const inner = { x: originX + model.inner.x, y: originY + model.inner.y, width: model.inner.width, height: model.inner.height }
+  const outer = { x: inner.x - s, y: inner.y - s, width: outerWidth, height: outerHeight }
   const innerRight = inner.x + inner.width
   const innerBottom = inner.y + inner.height
   const outerRight = outer.x + outer.width
   const outerBottom = outer.y + outer.height
   const cx = inner.x + inner.width / 2
   const cy = inner.y + inner.height / 2
-  const fontSize = s / capRatio
+  // The reference letters have the height of the gap between the two lines (s, minus the 1px line).
+  const letterHeight = Math.max(1, s - 1)
+  const fontSize = letterHeight / capRatio
 
   const letterAt = (x, y, rotate) => (
     <text
       x={x}
-      y={y + s / 2}
+      y={y + letterHeight / 2}
       transform={rotate ? `rotate(${rotate} ${x} ${y})` : undefined}
       textAnchor="middle"
       fontFamily={font.fontFamily}
@@ -121,14 +133,9 @@ export default function SafeSpaceDiagram({ file, identity, letter, area }) {
     [innerRight, innerBottom],
   ]
 
-  // The diagram scales down when the outer rectangle would not fit, and stays centered.
-  const fit = Math.min(1, (BOX.width - 2 * PADDING) / outer.width, (BOX.height - 2 * PADDING) / outer.height)
-  const ocx = outer.x + outer.width / 2
-  const ocy = outer.y + outer.height / 2
-
   return (
     <svg className="manual-safe" viewBox={`0 0 ${BOX.width} ${BOX.height}`} role="img" aria-label="Safe space">
-      <g transform={`translate(${BOX.width / 2} ${BOX.height / 2}) scale(${fit}) translate(${-ocx} ${-ocy})`}>
+      <g>
       <image href={url} x={image.x} y={image.y} width={image.width} height={image.height} preserveAspectRatio="xMidYMid meet" />
       <g fill="none" strokeWidth="1" style={{ stroke: GUIDE_COLOR, strokeOpacity: GUIDE_OPACITY }}>
         <rect x={outer.x} y={outer.y} width={outer.width} height={outer.height} />

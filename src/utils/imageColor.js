@@ -31,6 +31,68 @@ async function rasterize(file, max) {
   }
 }
 
+// Draws the file on a canvas of exactly width x height px (the size it has on screen).
+async function rasterizeAt(file, width, height) {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = await loadImage(url)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    context.drawImage(image, 0, 0, width, height)
+    return context.getImageData(0, 0, width, height).data
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+const OPAQUE = 8 // alpha above this counts as part of the logo
+
+// Trimmed bounds of the logo drawn at exactly width x height px, on the rendered pixels
+// (alpha > 8): { x0, y0, x1, y1 } in pixels of that size, x1 and y1 exclusive. The bounds are
+// checked: when any opaque pixel falls outside them they are recomputed to include it.
+export async function measureLogo(file, width, height) {
+  const whole = { x0: 0, y0: 0, x1: width, y1: height }
+  try {
+    const data = await rasterizeAt(file, width, height)
+    let bounds = null
+    const scan = (outside) => {
+      let found = null
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if (data[(y * width + x) * 4 + 3] <= OPAQUE) continue
+          if (outside && x >= outside.x0 && x < outside.x1 && y >= outside.y0 && y < outside.y1) continue
+          if (!found) found = { x0: x, y0: y, x1: x + 1, y1: y + 1 }
+          else {
+            if (x < found.x0) found.x0 = x
+            if (y < found.y0) found.y0 = y
+            if (x + 1 > found.x1) found.x1 = x + 1
+            if (y + 1 > found.y1) found.y1 = y + 1
+          }
+        }
+      }
+      return found
+    }
+    bounds = scan(null)
+    if (!bounds) return whole
+    // Check: nothing opaque may be left outside the rectangle.
+    for (let round = 0; round < 3; round += 1) {
+      const stray = scan(bounds)
+      if (!stray) break
+      bounds = {
+        x0: Math.min(bounds.x0, stray.x0),
+        y0: Math.min(bounds.y0, stray.y0),
+        x1: Math.max(bounds.x1, stray.x1),
+        y1: Math.max(bounds.y1, stray.y1),
+      }
+    }
+    return bounds
+  } catch {
+    return whole
+  }
+}
+
 // Dominant color: the most present opaque color. Pixels are grouped in 4 bit per channel
 // buckets (weighted by alpha); the winning bucket gives the average of its own pixels.
 export async function dominantColor(file) {
@@ -133,30 +195,44 @@ function components(mask, width, height) {
   return list
 }
 
-// Height of the wordmark letters (the cap height), in pixels of the mask: the largest group
-// of 3 or more components with similar height (within 15%) and aligned bottoms (within 10%
-// of that height). Returns the median height of that group, or null without a row of letters.
-export function wordmarkLetterHeight(blobs) {
+const median = (values) => {
+  const sorted = [...values].sort((x, y) => x - y)
+  const mid = sorted.length / 2
+  return sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+// Height of the main wordmark letters (the cap height), in pixels of the mask.
+//  a) Candidate rows: groups of 2 or more components with similar height (within 15%) and
+//     aligned bottoms (within 10% of that height).
+//  b) Small detached components (accents, dots, tittles: below 40% of the row median) are not
+//     part of a row.
+//  c) A row counts only when its width is at least 25% of the trimmed logo width.
+//  d) The row with the TALLEST median component height is the main wordmark (a tagline is
+//     always smaller than it).
+// Returns that median height, or null when no row is found (the caller falls back).
+export function wordmarkLetterHeight(blobs, trimmedWidth) {
   const candidates = blobs
     .filter((blob) => blob.height >= 3 && blob.area >= 6)
     .sort((a, b) => b.area - a.area)
     .slice(0, 400)
   let best = null
   for (const ref of candidates) {
-    const group = candidates.filter(
+    let group = candidates.filter(
       (blob) =>
         Math.abs(blob.height - ref.height) <= 0.15 * ref.height &&
         Math.abs(blob.bottom - ref.bottom) <= 0.1 * ref.height,
     )
-    if (group.length < 3) continue
-    const heights = group.map((blob) => blob.height).sort((a, b) => a - b)
-    const median =
-      heights.length % 2 ? heights[(heights.length - 1) / 2] : (heights[heights.length / 2 - 1] + heights[heights.length / 2]) / 2
-    if (!best || group.length > best.count || (group.length === best.count && median > best.median)) {
-      best = { count: group.length, median }
-    }
+    if (group.length < 2) continue
+    const rowMedian = median(group.map((blob) => blob.height))
+    group = group.filter((blob) => blob.height >= 0.4 * rowMedian)
+    if (group.length < 2) continue
+    const heightOfRow = median(group.map((blob) => blob.height))
+    const left = Math.min(...group.map((blob) => blob.minX))
+    const right = Math.max(...group.map((blob) => blob.maxX + 1))
+    if (right - left < 0.25 * trimmedWidth) continue
+    if (!best || heightOfRow > best) best = heightOfRow
   }
-  return best ? best.median : null
+  return best
 }
 
 // Analysis of a logo image: its visible bounds (transparent pixels trimmed) and the height
@@ -185,7 +261,7 @@ export async function visibleBounds(file) {
     }
     const ratio = naturalWidth / naturalHeight
     if (x1 < 0) return { ...whole, ratio }
-    const letters = wordmarkLetterHeight(components(mask, width, height))
+    const letters = wordmarkLetterHeight(components(mask, width, height), x1 - x0 + 1)
     return {
       x0: x0 / width,
       y0: y0 / height,
