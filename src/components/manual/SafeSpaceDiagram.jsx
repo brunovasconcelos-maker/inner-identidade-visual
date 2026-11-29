@@ -5,8 +5,9 @@ import { visibleBounds } from '../../utils/imageColor.js'
 
 // Box of the Figma frames: 580 x 360.
 const BOX = { width: 580, height: 360 }
-// Light blue of the manual in Figma (the selected sidebar tile, 96BFE9 at 93%).
-const GUIDE = 'rgba(150, 191, 233, 0.93)'
+// Guide color of the diagram: the muted accent of the manual (from the brand color), at 93%.
+const GUIDE_COLOR = 'var(--manual-accent-muted)'
+const GUIDE_OPACITY = 0.93
 // Safe space `s` = height of the wordmark letters, detected in the logo image. Without a row
 // of letters (an icon, for example) it is 15% of the smaller side of the visible logo.
 const FALLBACK_RATIO = 0.15
@@ -107,7 +108,7 @@ export default function SafeSpaceDiagram({ file, identity, letter, area }) {
       fontWeight={font.weight}
       fontStyle={font.italic ? 'italic' : 'normal'}
       fontSize={fontSize}
-      fill={GUIDE}
+      style={{ fill: GUIDE_COLOR, fillOpacity: GUIDE_OPACITY }}
     >
       {letter}
     </text>
@@ -129,7 +130,7 @@ export default function SafeSpaceDiagram({ file, identity, letter, area }) {
     <svg className="manual-safe" viewBox={`0 0 ${BOX.width} ${BOX.height}`} role="img" aria-label="Safe space">
       <g transform={`translate(${BOX.width / 2} ${BOX.height / 2}) scale(${fit}) translate(${-ocx} ${-ocy})`}>
       <image href={url} x={image.x} y={image.y} width={image.width} height={image.height} preserveAspectRatio="xMidYMid meet" />
-      <g fill="none" stroke={GUIDE} strokeWidth="1">
+      <g fill="none" strokeWidth="1" style={{ stroke: GUIDE_COLOR, strokeOpacity: GUIDE_OPACITY }}>
         <rect x={outer.x} y={outer.y} width={outer.width} height={outer.height} />
         <rect x={inner.x} y={inner.y} width={inner.width} height={inner.height} />
         {corners.map(([x, y]) => (

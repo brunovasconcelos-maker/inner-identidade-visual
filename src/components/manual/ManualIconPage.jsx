@@ -15,8 +15,9 @@ import { dominantColors, fitInCircle, visibleBounds } from '../../utils/imageCol
 import { BOX_DARK, BOX_LIGHT, ImageBox, OriginalBox } from './ManualImageBox.jsx'
 import FaviconMockup from './FaviconMockup.jsx'
 
-// Light blue of the manual guides (same as the logo safe space).
-const GUIDE = 'rgba(150, 191, 233, 0.93)'
+// Guide color of the safe space: the muted accent of the manual (from the brand color), at 93%.
+const GUIDE_COLOR = 'var(--manual-accent-muted)'
+const GUIDE_OPACITY = 0.93
 const BOX = { width: 580, height: 360 }
 const HERO = [225.045, 280]
 const VARIANT = [160.746, 200]
@@ -77,7 +78,7 @@ function IconSafeSpace({ file }) {
           preserveAspectRatio="none"
         />
       ) : null}
-      <g fill="none" stroke={GUIDE} strokeWidth="1">
+      <g fill="none" strokeWidth="1" style={{ stroke: GUIDE_COLOR, strokeOpacity: GUIDE_OPACITY }}>
         <rect x={outer.x} y={outer.y} width={CANVAS} height={CANVAS} />
         <rect x={inner.x} y={inner.y} width={inner.size} height={inner.size} />
         <circle cx={cx} cy={cy} r={radius} />

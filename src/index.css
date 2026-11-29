@@ -3076,7 +3076,7 @@ a.btn {
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: var(--manual-select-bg);
+  background: var(--manual-accent-soft);
   transition: transform 300ms var(--m3-emphasized), background-color 300ms var(--m3-emphasized);
 }
 
@@ -3117,12 +3117,12 @@ a.btn {
 /* Icon color cross fades between unselected and selected. */
 .manual-nav__icon {
   display: flex;
-  color: #96bfe9;
+  color: var(--manual-accent-muted);
   transition: color 300ms var(--m3-emphasized);
 }
 
 .manual-nav__item--selected .manual-nav__icon {
-  color: var(--manual-select-fg);
+  color: var(--manual-accent);
 }
 
 /* Sub options: the group height goes 0 <-> auto with a grid row, so the rows below follow. */
@@ -3174,7 +3174,7 @@ a.btn {
 }
 
 .manual-nav__sub--selected {
-  color: var(--manual-select-fg);
+  color: var(--manual-accent);
 }
 
 .manual-nav__label {
@@ -4590,7 +4590,7 @@ a.btn {
 }
 
 .manual-pager__link:focus-visible {
-  outline: 2px solid var(--manual-brand, #1a1a1a);
+  outline: 2px solid var(--manual-accent, #1a1a1a);
   outline-offset: 4px;
 }
 
@@ -4624,7 +4624,7 @@ a.btn {
 
 .manual-pager__link:hover .manual-pager__name,
 .manual-pager__link:focus-visible .manual-pager__name {
-  color: var(--manual-brand, #1a1a1a);
+  color: var(--manual-accent, #1a1a1a);
 }
 
 /* ---------- Mago chat overlay (Figma node 6526:18268) ---------- */
