@@ -13,6 +13,7 @@ import FolderCard from '../components/FolderCard.jsx'
 import MagoSearch from '../components/MagoSearch.jsx'
 import OutrosMenu from '../components/OutrosMenu.jsx'
 import { useIdentities } from '../data/identities.jsx'
+import { isFolderEmpty } from '../data/folderIcons.js'
 
 export default function IdentityDetail() {
   const { id } = useParams()
@@ -33,41 +34,51 @@ export default function IdentityDetail() {
 
       <div className="folder-row">
         <FolderCard
-          icon={<TrademarkRegistered size={24} color="#2acc60" weight="fill" />}
+          Icon={TrademarkRegistered}
+          color="#2acc60"
           tint="#eafbf0"
+          empty={isFolderEmpty(identity, 'logos')}
           title="Logo"
           to={`/id/${identity.id}/logo`}
           description="A logo certa em cada peça"
         />
         <FolderCard
-          icon={<AppleLogo size={24} color="#5799db" weight="fill" />}
+          Icon={AppleLogo}
+          color="#5799db"
           tint="#eaf2fb"
+          empty={isFolderEmpty(identity, 'icones')}
           title="Ícone"
           to={`/id/${identity.id}/icone`}
           description="Símbolo pronto para qualquer situação"
         />
         <FolderCard
-          icon={<Swatches size={24} color="#6257db" weight="fill" />}
+          Icon={Swatches}
+          color="#6257db"
           tint="#ebeafb"
+          empty={isFolderEmpty(identity, 'paleta')}
           title="Paleta de cores"
           to={`/id/${identity.id}/paleta-de-cores`}
           description="Consistência de cor em cada criação"
         />
         <FolderCard
-          icon={<TextT size={24} color="#d6c25c" weight="fill" />}
+          Icon={TextT}
+          color="#d6c25c"
           tint="#faf7eb"
+          empty={isFolderEmpty(identity, 'tipografia')}
           title="Tipografia"
           to={`/id/${identity.id}/tipografia`}
           description="Fonte consistente, do título ao rodapé."
         />
         <FolderCard
-          icon={<PuzzlePiece size={24} color="#db5799" weight="fill" />}
+          Icon={PuzzlePiece}
+          color="#db5799"
           tint="#fbeaf2"
+          empty={isFolderEmpty(identity, 'elementos')}
           title="Elementos"
           to={`/id/${identity.id}/elementos`}
           description="Seus padrões e ilustrações"
         />
-        <OutrosMenu identityId={identity.id} />
+        <OutrosMenu identity={identity} />
       </div>
 
       <MagoSearch key={identity.id} identity={identity} />

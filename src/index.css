@@ -5449,3 +5449,9 @@ a.btn {
     break-inside: avoid;
   }
 }
+
+/* Folder card of a folder with no items: dashed square, no background (Figma node 6549:22928). */
+.folder-card__icon--empty {
+  box-sizing: border-box;
+  border: 1px dashed var(--border-default);
+}

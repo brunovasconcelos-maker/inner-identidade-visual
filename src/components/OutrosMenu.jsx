@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Camera, CirclesFour, Plus, Smiley, UserSound } from '@phosphor-icons/react'
+import { EMPTY_ICON_COLOR, isFolderEmpty } from '../data/folderIcons.js'
 
 export const OUTROS_ITEMS = [
   { slug: 'biblioteca-de-icones', label: 'Biblioteca de ícones' },
@@ -9,14 +10,21 @@ export const OUTROS_ITEMS = [
   { slug: 'personalidade', label: 'Personalidade' },
 ]
 
-const ICONS = {
-  'biblioteca-de-icones': <CirclesFour size={24} color="#db5757" weight="fill" />,
-  fotografia: <Camera size={24} color="#57dbd0" weight="fill" />,
-  'tom-de-voz': <UserSound size={24} color="#a457db" weight="fill" />,
-  personalidade: <Smiley size={24} color="#db9957" weight="fill" />,
+// Icon, color and identity folder of each item. An item whose folder has no items shows its icon
+// in the gray of the empty folder cards.
+const ITEM_ICONS = {
+  'biblioteca-de-icones': { Icon: CirclesFour, color: '#db5757', key: 'bibliotecaDeIcones' },
+  fotografia: { Icon: Camera, color: '#57dbd0', key: 'fotografia' },
+  'tom-de-voz': { Icon: UserSound, color: '#a457db', key: 'tomDeVoz' },
+  personalidade: { Icon: Smiley, color: '#db9957', key: 'personalidade' },
 }
 
-export default function OutrosMenu({ identityId }) {
+function ItemIcon({ identity, slug }) {
+  const { Icon, color, key } = ITEM_ICONS[slug]
+  return <Icon size={24} color={isFolderEmpty(identity, key) ? EMPTY_ICON_COLOR : color} weight="fill" />
+}
+
+export default function OutrosMenu({ identity }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef(null)
 
@@ -57,9 +65,9 @@ export default function OutrosMenu({ identityId }) {
               key={item.slug}
               role="menuitem"
               className="outros__item"
-              to={`/id/${identityId}/${item.slug}`}
+              to={`/id/${identity.id}/${item.slug}`}
             >
-              {ICONS[item.slug]}
+              <ItemIcon identity={identity} slug={item.slug} />
               <span className="outros__item-label">{item.label}</span>
             </Link>
           ))}
