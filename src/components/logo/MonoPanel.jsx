@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ArrowsCounterClockwise, FilePlus, Trash } from '@phosphor-icons/react'
 import SidePanel from './SidePanel.jsx'
 import MonoThumb from './MonoThumb.jsx'
@@ -19,6 +19,7 @@ export default function MonoPanel({ initial, onSave, onCancel }) {
   const [versions, setVersions] = useState(initial)
   const [pending, setPending] = useState(null) // new color waiting for its name
   const [error, setError] = useState(null)
+  const cancelling = useRef(false)
 
   const byId = (id) => versions.find((version) => version.id === id)
   const customs = versions.filter((version) => !SLOT_IDS.includes(version.id))
@@ -59,7 +60,9 @@ export default function MonoPanel({ initial, onSave, onCancel }) {
     if (picked) setPending({ ...picked, name: '' })
   }
 
+  // Adds the pending color when it has a name (Enter, leaving the field or "Salvar").
   function confirmColor() {
+    if (!pending) return
     const name = pending.name.trim()
     if (!name) return
     setVersions((current) => [
@@ -76,10 +79,18 @@ export default function MonoPanel({ initial, onSave, onCancel }) {
   }
 
   function handleSave() {
+    // A picked file with a name that was not confirmed yet is added too.
+    const named =
+      pending && pending.name.trim()
+        ? [{ id: newId(), name: pending.name.trim(), file: pending.file, fileName: pending.file.name, previewBg: pending.previewBg }]
+        : []
     // Slots first (Preto, Branco), then the custom colors in the order they were added.
-    const ordered = [...SLOT_IDS.map(byId).filter(Boolean), ...customs]
+    const ordered = [...SLOT_IDS.map(byId).filter(Boolean), ...customs, ...named]
     onSave(ordered)
   }
+
+  // "Salvar" waits for the name of a picked file.
+  const missingName = Boolean(pending) && !pending.name.trim()
 
   function filledRow(version) {
     return (
@@ -107,7 +118,7 @@ export default function MonoPanel({ initial, onSave, onCancel }) {
   }
 
   return (
-    <SidePanel title="Versões monocromáticas" onCancel={onCancel} onSave={handleSave}>
+    <SidePanel title="Versões monocromáticas" onCancel={onCancel} onSave={handleSave} saveDisabled={missingName}>
       <div className="option-list">
         {SLOTS.map((slot) => {
           const version = byId(slot.id)
@@ -134,7 +145,7 @@ export default function MonoPanel({ initial, onSave, onCancel }) {
           <div className="mono-row mono-row--filled">
             <MonoThumb file={pending.file} bg={pending.previewBg} />
             <input
-              className="inline-input inline-input--boxed"
+              className={`inline-input inline-input--boxed${missingName ? ' inline-input--attention' : ''}`}
               type="text"
               value={pending.name}
               placeholder="Nome da cor"
@@ -142,6 +153,13 @@ export default function MonoPanel({ initial, onSave, onCancel }) {
               autoComplete="off"
               aria-label="Nome da cor"
               onChange={(event) => setPending({ ...pending, name: event.target.value })}
+              onBlur={() => {
+                if (cancelling.current) {
+                  cancelling.current = false
+                  return
+                }
+                confirmColor()
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault()
@@ -149,6 +167,7 @@ export default function MonoPanel({ initial, onSave, onCancel }) {
                 } else if (event.key === 'Escape') {
                   event.preventDefault()
                   event.stopPropagation()
+                  cancelling.current = true
                   setPending(null)
                 }
               }}

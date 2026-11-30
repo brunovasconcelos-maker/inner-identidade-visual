@@ -13,6 +13,9 @@ export default function UsageRightsSelect({ options, selected, onToggle, onCreat
 
   const creatingRef = useRef(false)
   creatingRef.current = creating
+  const newNameRef = useRef('')
+  newNameRef.current = newName
+  const cancelling = useRef(false)
 
   useEffect(() => {
     if (!open) return undefined
@@ -26,6 +29,7 @@ export default function UsageRightsSelect({ options, selected, onToggle, onCreat
       event.preventDefault()
       event.stopPropagation()
       if (creatingRef.current) {
+        cancelling.current = true
         setCreating(false)
         setNewName('')
       } else {
@@ -48,7 +52,10 @@ export default function UsageRightsSelect({ options, selected, onToggle, onCreat
     setOpen(true)
   }
 
+  // Closing the dropdown keeps a right that was typed but not confirmed.
   function closeMenu() {
+    const typed = creatingRef.current ? newNameRef.current.trim() : ''
+    if (typed) onCreate(typed)
     setOpen(false)
     setCreating(false)
     setNewName('')
@@ -113,6 +120,14 @@ export default function UsageRightsSelect({ options, selected, onToggle, onCreat
                 autoFocus
                 autoComplete="off"
                 onChange={(event) => setNewName(event.target.value)}
+                onBlur={() => {
+                  if (cancelling.current) {
+                    cancelling.current = false
+                    return
+                  }
+                  if (newNameRef.current.trim()) submitNew()
+                  else setCreating(false)
+                }}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter') {
                     event.preventDefault()

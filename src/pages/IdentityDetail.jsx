@@ -15,6 +15,9 @@ import OutrosMenu from '../components/OutrosMenu.jsx'
 import { useIdentities } from '../data/identities.jsx'
 import { isFolderEmpty } from '../data/folderIcons.js'
 
+// Folders the Mago can search (Fotografia, Tom de voz and Personalidade have no content yet).
+const SEARCHABLE_FOLDERS = ['logos', 'icones', 'paleta', 'tipografia', 'elementos', 'bibliotecaDeIcones']
+
 export default function IdentityDetail() {
   const { id } = useParams()
   const { identities, loading } = useIdentities()
@@ -22,6 +25,9 @@ export default function IdentityDetail() {
 
   if (loading) return null
   if (!identity) return <Navigate to="/" replace />
+
+  // The Mago only shows once the identity has something to search: an item in any folder.
+  const hasItems = SEARCHABLE_FOLDERS.some((key) => !isFolderEmpty(identity, key))
 
   return (
     <PageContainer>
@@ -81,7 +87,7 @@ export default function IdentityDetail() {
         <OutrosMenu identity={identity} />
       </div>
 
-      <MagoSearch key={identity.id} identity={identity} />
+      {hasItems ? <MagoSearch key={identity.id} identity={identity} /> : null}
     </PageContainer>
   )
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { DownloadSimple, FilePlus, Trash } from '@phosphor-icons/react'
 import TagsEditor from './TagsEditor.jsx'
 import UsageRightsSelect from './UsageRightsSelect.jsx'
@@ -31,6 +31,7 @@ export default function LogoDetailsPanel({
   const type = logo.type ? findLogoType(logo.type) : null // icons have no type
   const [pendingColor, setPendingColor] = useState(null) // new color waiting for its name
   const [colorError, setColorError] = useState(null)
+  const cancelling = useRef(false)
   const options = [...BUILTIN_RIGHTS, ...draft.customRights]
 
   function patch(values) {
@@ -42,7 +43,9 @@ export default function LogoDetailsPanel({
     if (picked) setPendingColor({ ...picked, name: '' })
   }
 
+  // Adds the pending color when it has a name (Enter, leaving the field or "Salvar").
   function confirmColor() {
+    if (!pendingColor) return
     const name = pendingColor.name.trim()
     if (!name) return
     setDraft((current) => ({
@@ -60,6 +63,10 @@ export default function LogoDetailsPanel({
     }))
     setPendingColor(null)
   }
+
+  // "Salvar" waits for the name of a picked file, and counts a named one as a change.
+  const missingName = Boolean(pendingColor) && !pendingColor.name.trim()
+  const namedPending = Boolean(pendingColor) && !missingName
 
   function cancelEdits() {
     setPendingColor(null)
@@ -172,7 +179,7 @@ export default function LogoDetailsPanel({
               <div className="version-row">
                 <VersionThumb file={pendingColor.file} bg={pendingColor.previewBg} />
                 <input
-                  className="inline-input inline-input--boxed"
+                  className={`inline-input inline-input--boxed${missingName ? ' inline-input--attention' : ''}`}
                   type="text"
                   value={pendingColor.name}
                   placeholder="Nome da cor"
@@ -180,6 +187,13 @@ export default function LogoDetailsPanel({
                   autoComplete="off"
                   aria-label="Nome da cor"
                   onChange={(event) => setPendingColor({ ...pendingColor, name: event.target.value })}
+                  onBlur={() => {
+                    if (cancelling.current) {
+                      cancelling.current = false
+                      return
+                    }
+                    confirmColor()
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {
                       event.preventDefault()
@@ -187,6 +201,7 @@ export default function LogoDetailsPanel({
                     } else if (event.key === 'Escape') {
                       event.preventDefault()
                       event.stopPropagation()
+                      cancelling.current = true
                       setPendingColor(null)
                     }
                   }}
@@ -231,7 +246,7 @@ export default function LogoDetailsPanel({
         <button type="button" className="btn btn--ghost" disabled={saving} onClick={cancelEdits}>
           <span className="btn__label">Cancelar</span>
         </button>
-        <button type="button" className="btn btn--primary" disabled={!dirty || saving} onClick={onSave}>
+        <button type="button" className="btn btn--primary" disabled={(!dirty && !namedPending) || saving || missingName} onClick={onSave}>
           <span className="btn__label">Salvar</span>
         </button>
       </div>

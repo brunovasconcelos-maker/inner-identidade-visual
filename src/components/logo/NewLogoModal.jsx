@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CaretRight, CheckSquare, Square, X } from '@phosphor-icons/react'
+import { ArrowsClockwise, CaretRight, CheckSquare, Square, X } from '@phosphor-icons/react'
 import AdvancedPanel from './AdvancedPanel.jsx'
 import ConfirmDiscard from './ConfirmDiscard.jsx'
 import MonoPanel from './MonoPanel.jsx'
@@ -11,6 +11,7 @@ import { ASSET_KINDS } from '../../data/assetKinds.js'
 import { defaultUsageRights } from '../../data/usageRights.js'
 import { useObjectUrl } from '../../hooks/useObjectUrl.js'
 import AssetPreview from './AssetPreview.jsx'
+import { openFilePicker, readImageSize, validateImageFile } from '../../utils/files.js'
 
 // File name without its extension.
 function stripExtension(fileName) {
@@ -50,8 +51,12 @@ function snapshot(draft) {
 }
 
 export default function NewLogoModal({ identity, upload, kind = ASSET_KINDS.logo, onClose, onSave }) {
-  const { file, format, width, height, type: chosenType } = upload
-  const [draft, setDraft] = useState(() => initialDraft(identity, format, kind, file, chosenType))
+  const chosenType = upload.type
+  // The file can be swapped while the modal is open; everything else of the draft is kept.
+  const [source, setSource] = useState({ file: upload.file, format: upload.format, width: upload.width, height: upload.height })
+  const { file, format, width, height } = source
+  const [swapError, setSwapError] = useState(null)
+  const [draft, setDraft] = useState(() => initialDraft(identity, upload.format, kind, upload.file, chosenType))
   const [panel, setPanel] = useState(null) // 'type' | 'advanced' | 'mono' | null
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -81,6 +86,32 @@ export default function NewLogoModal({ identity, upload, kind = ASSET_KINDS.logo
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   })
+
+  // Swaps the file with the same formats and limits as the first upload. The automatic format
+  // tag follows the new format (unless the user removed it).
+  async function swapFile() {
+    const picked = await openFilePicker()
+    if (!picked) return
+    const result = validateImageFile(picked)
+    if (!result.ok) {
+      setSwapError(result.error)
+      return
+    }
+    setSwapError(null)
+    const size = await readImageSize(picked)
+    const before = format
+    const after = result.format
+    setSource({ file: picked, format: after, width: size.width, height: size.height })
+    if (before !== after) {
+      setDraft((current) => {
+        if (!current.tags.includes(before)) return current
+        const tags = current.tags.includes(after)
+          ? current.tags.filter((tag) => tag !== before)
+          : current.tags.map((tag) => (tag === before ? after : tag))
+        return { ...current, tags }
+      })
+    }
+  }
 
   function saveType(typeId) {
     setDraft((current) => {
@@ -177,7 +208,13 @@ export default function NewLogoModal({ identity, upload, kind = ASSET_KINDS.logo
                 ) : previewUrl ? (
                   <img className="logo-preview__img" src={previewUrl} alt="" />
                 ) : null}
+                {kind.anyFile ? null : (
+                  <button type="button" className="logo-preview__swap" aria-label="Trocar arquivo" onClick={swapFile}>
+                    <ArrowsClockwise size={24} color="#ffffff" weight="regular" />
+                  </button>
+                )}
               </div>
+              {swapError ? <p className="logo-preview__error">{swapError}</p> : null}
             </div>
 
             <div className="logo-rows">

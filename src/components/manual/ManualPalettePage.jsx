@@ -49,8 +49,8 @@ function ColorBlock({ color, area }) {
   )
 }
 
-// The Paleta de cores page (Figma node 6479:5557): the intro, then a block per category with
-// all its colors and, after the last one, the category text once.
+// The Paleta de cores page (Figma node 6479:5557): the intro, then a block per category: its
+// title, its text and then each color (name and swatches).
 export default function ManualPalettePage({ identity, sub }) {
   const categories = visibleCategories(identity)
   const marca = identity.name
@@ -72,9 +72,6 @@ export default function ManualPalettePage({ identity, sub }) {
       >
         {categories.map((category, index) => (
           <section key={category} id={`palette-${category}`} className="manual-palette-section">
-            {colorsOfCategory(identity, category).map((color) => (
-              <ColorBlock key={color.id} color={color} area={area} />
-            ))}
             <div className="manual-text-block manual-palette-text">
               <h2 className="manual-h2">{CATEGORY_TITLES[category]}</h2>
               <div className="manual-p manual-p--spaced">
@@ -83,6 +80,9 @@ export default function ManualPalettePage({ identity, sub }) {
                 ))}
               </div>
             </div>
+            {colorsOfCategory(identity, category).map((color) => (
+              <ColorBlock key={color.id} color={color} area={area} />
+            ))}
             {index < categories.length - 1 ? <div className="manual-divider" /> : null}
           </section>
         ))}
