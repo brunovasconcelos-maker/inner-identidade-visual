@@ -14,6 +14,7 @@ import LibraryAddCard from '../components/library/LibraryAddCard.jsx'
 import LibraryViewer from '../components/library/LibraryViewer.jsx'
 import LibraryCard from '../components/library/LibraryCard.jsx'
 import NewLibraryModal from '../components/library/NewLibraryModal.jsx'
+import FolderEmptyState from '../components/FolderEmptyState.jsx'
 import FontCard from '../components/typography/FontCard.jsx'
 import TypeChooserModal from '../components/TypeChooserModal.jsx'
 import FontViewer from '../components/typography/FontViewer.jsx'
@@ -45,7 +46,6 @@ import {
 import { downloadFonts, downloadLogos, saveBlob } from '../utils/download.js'
 import { readIconZip } from '../utils/iconZip.js'
 import { ICON_LIBRARIES, findLibrary, libraryUrl } from '../icon-libraries/libraries.js'
-import { FONT_ACCEPT, readFontUpload, validateFontFile } from '../utils/fontFiles.js'
 
 // The search filters logo cards by type name and tags (case and accent insensitive).
 function logoMatches(logo, label, term, searchFormat) {
@@ -82,9 +82,9 @@ function FolderContent() {
   const [paletteOpen, setPaletteOpen] = useState(false) // "Nova paleta" modal
   const [generateOpen, setGenerateOpen] = useState(false) // "Gerar paleta" modal
   const [pending, setPending] = useState([]) // colors being generated: [{ id, category }]
-  const [fontModal, setFontModal] = useState(null) // "Nova tipografia": { mode, type, font }
+  const [fontModal, setFontModal] = useState(null) // "Nova tipografia": { type }
   const [libraryModal, setLibraryModal] = useState(null) // "Nova biblioteca": { mode, libraryId | file, name, count }
-  const [chooser, setChooser] = useState(null) // type chooser: 'logo' | 'font-upload' | 'font-google'
+  const [chooser, setChooser] = useState(null) // type chooser: 'logo' | 'font'
   const tipTimer = useRef(null)
 
   // Logo and Ícone share the whole flow (cards, upload modal, viewer, actions).
@@ -157,6 +157,10 @@ function FolderContent() {
         ? visibleLibraries
         : visibleLogos
 
+  // A folder without items shows the empty state instead of the add cards (the icon library
+  // keeps its own page). Palette colors still being generated count as items.
+  const isEmpty = Boolean(identity && folder) && !isLibrary && items.length === 0 && pending.length === 0
+
   // Items of this folder that match the search. Nothing renders them yet, but the
   // filter is in place for when items exist. The add cards are never filtered.
   const visibleItems = useMemo(() => {
@@ -194,6 +198,13 @@ function FolderContent() {
   }, [deleteTarget, deleting, upload, searchOpen, selectedIds, viewerId, paletteOpen, generateOpen, fontModal, libraryModal, chooser])
 
   useEffect(() => () => clearTimeout(tipTimer.current), [])
+
+  // The search is hidden while the folder is empty: leaving it open would keep a stale filter.
+  useEffect(() => {
+    if (!isEmpty) return
+    setQuery('')
+    setSearchOpen(false)
+  }, [isEmpty])
 
   const closeMenu = useCallback(() => setMenuLogoId(null), [])
 
@@ -311,25 +322,6 @@ function FolderContent() {
     }
   }
 
-  // The add card picks one font file or one .zip. A valid pick opens "Nova tipografia";
-  // an invalid one shows a short message near the card.
-  async function handleFontUpload(type) {
-    setUploadError(null)
-    const file = await openFilePicker(FONT_ACCEPT)
-    if (!file) return
-    const result = validateFontFile(file)
-    if (!result.ok) {
-      setUploadError(result.error)
-      return
-    }
-    const read = await readFontUpload(file, result.zip)
-    if (!read.ok) {
-      setUploadError(read.error)
-      return
-    }
-    setFontModal({ mode: 'upload', type, font: { family: read.family, weights: read.weights } })
-  }
-
   // "Faça upload da sua biblioteca": one .zip (up to 50 MB) with SVGs. A valid pick opens the
   // library modal titled with the file name; an invalid one shows a short message.
   async function handleLibraryUpload() {
@@ -433,6 +425,15 @@ function FolderContent() {
     }
   }
 
+  function handleEmptyAction(action) {
+    if (action === 'upload') {
+      if (kind.hasType) setChooser('logo')
+      else handleUpload()
+    } else if (action === 'create-palette') setPaletteOpen(true)
+    else if (action === 'generate-palette') setGenerateOpen(true)
+    else if (action === 'add-font') setChooser('font')
+  }
+
   function closeSearch() {
     setQuery('')
     setSearchOpen(false)
@@ -471,6 +472,7 @@ function FolderContent() {
               Total: {total} {total === 1 ? 'item' : 'itens'} em {folder.title}
             </p>
           )}
+          {isEmpty ? null : (
           <div className="toolbar__actions">
             <ExpandableSearch
               open={searchOpen}
@@ -484,9 +486,10 @@ function FolderContent() {
               iconSize={24}
             />
           </div>
+          )}
         </div>
 
-        {folder.cards.length > 0 || visibleCards.length > 0 ? (
+        {isEmpty ? null : folder.cards.length > 0 || visibleCards.length > 0 ? (
           <div className="add-grid">
             {folder.cards.map((card) => (
               <AddCard
@@ -507,11 +510,9 @@ function FolderContent() {
                         ? () => setGenerateOpen(true)
                       : card.action === 'upload-library'
                         ? handleLibraryUpload
-                      : card.action === 'upload-font'
-                        ? () => setChooser('font-upload')
-                        : card.action === 'google-font'
-                          ? () => setChooser('font-google')
-                          : undefined
+                      : card.action === 'add-font'
+                        ? () => setChooser('font')
+                        : undefined
                 }
               />
             ))}
@@ -596,6 +597,14 @@ function FolderContent() {
           </p>
         ) : null}
       </PageContainer>
+
+      {isEmpty ? (
+        <FolderEmptyState
+          slug={section}
+          disabled={isPalette && identity.logos.length === 0 ? ['generate-palette'] : []}
+          onAction={handleEmptyAction}
+        />
+      ) : null}
 
       {viewerId && isPalette ? (
         <ColorViewer
@@ -692,18 +701,16 @@ function FolderContent() {
         />
       ) : null}
 
-      {chooser === 'font-upload' || chooser === 'font-google' ? (
+      {chooser === 'font' ? (
         <TypeChooserModal
-          title={chooser === 'font-upload' ? 'Adicionar uma tipografia' : 'Selecionar uma tipografia'}
+          title="Adicionar uma tipografia"
           options={FONT_TYPES}
           usedTypes={usedFontTypes(identity.tipografia)}
           rows={[3]}
           onClose={() => setChooser(null)}
           onPick={(type) => {
-            const source = chooser
             setChooser(null)
-            if (source === 'font-upload') handleFontUpload(type)
-            else setFontModal({ mode: 'google', type })
+            setFontModal({ type })
           }}
         />
       ) : null}
@@ -720,8 +727,6 @@ function FolderContent() {
       {fontModal ? (
         <NewFontModal
           identity={identity}
-          mode={fontModal.mode}
-          initialFont={fontModal.font}
           initialType={fontModal.type}
           onClose={() => setFontModal(null)}
           onSave={(font, createdRights) => addLogo(identity.id, font, createdRights, 'tipografia')}

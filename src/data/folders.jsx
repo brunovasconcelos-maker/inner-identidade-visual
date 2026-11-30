@@ -1,4 +1,4 @@
-import { FilePlus, Palette, Sparkle, TextAa } from '@phosphor-icons/react'
+import { FilePlus, Palette, Sparkle } from '@phosphor-icons/react'
 import { hasFreeLogoType } from './logoTypes.js'
 import { hasFreeFontType } from './typography.js'
 
@@ -66,20 +66,12 @@ export const FOLDERS = [
     key: 'tipografia',
     title: 'Tipografia',
     cards: [
-      upload('Faça upload de uma tipografia', {
-        action: 'upload-font',
+      upload('Adicione uma tipografia', {
+        action: 'add-font',
         disabledStyle: 'filled',
         // Disabled once the three font types (principal, secundária, digital) are used.
         isEnabled: (identity) => hasFreeFontType(identity.tipografia),
       }),
-      {
-        id: 'free',
-        icon: <TextAa {...ICON} />,
-        label: 'Selecione uma tipografia grátis',
-        action: 'google-font',
-        disabledStyle: 'filled',
-        isEnabled: (identity) => hasFreeFontType(identity.tipografia),
-      },
     ],
   },
   {

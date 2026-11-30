@@ -71,14 +71,13 @@ function snapshot(font, draft) {
   ])
 }
 
-// "Nova tipografia". `mode` is where the font comes from: an uploaded file (already read,
-// `initialFont`) or the Google Fonts picker. A Google font has no rights checkbox.
-export default function NewFontModal({ identity, mode, initialFont, initialType, onClose, onSave }) {
-  const isUpload = mode === 'upload'
-  const [font, setFont] = useState(() =>
-    initialFont ? { ...initialFont, id: newId(), source: 'upload' } : null,
-  )
-  const [draft, setDraft] = useState(() => initialDraft(identity, initialFont, initialType))
+// "Nova tipografia" (Figma node 6444:57). It opens empty: the font card searches Google Fonts
+// or uploads a file. An uploaded font puts the modal in upload mode (rights checkbox); a Google
+// font has no rights checkbox.
+export default function NewFontModal({ identity, initialType, onClose, onSave }) {
+  const [font, setFont] = useState(null)
+  const isUpload = font !== null && font.source === 'upload'
+  const [draft, setDraft] = useState(() => initialDraft(identity, null, initialType))
   const [panel, setPanel] = useState(null) // 'type' | 'weights' | 'advanced' | null
   const [pickerOpen, setPickerOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
@@ -212,9 +211,6 @@ export default function NewFontModal({ identity, mode, initialFont, initialType,
     }
   }
 
-  // Empty card: opens the file picker (upload) or the font picker (Google).
-  const emptyAction = isUpload ? pickUpload : () => setPickerOpen(true)
-
   return (
     <>
       <div
@@ -267,19 +263,32 @@ export default function NewFontModal({ identity, mode, initialFont, initialType,
                 </span>
               </div>
             ) : (
-              <button type="button" className="font-box font-box--empty" onClick={emptyAction}>
-                <span className="font-box__tile">
-                  <span className="font-box__aa">Aa</span>
+              <div className="font-box font-box--empty">
+                <button type="button" className="font-box__main" onClick={() => setPickerOpen(true)}>
+                  <span className="font-box__tile">
+                    <span className="font-box__aa">Aa</span>
+                  </span>
+                  <span className="font-box__name font-box__name--placeholder">Selecione a fonte da sua marca</span>
+                </button>
+                <span className="font-box__actions">
+                  <button
+                    type="button"
+                    className="font-box__icon-btn"
+                    aria-label="Buscar fonte do Google"
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    <MagnifyingGlass size={24} color="#000000" weight="regular" />
+                  </button>
+                  <button
+                    type="button"
+                    className="font-box__icon-btn"
+                    aria-label="Fazer upload de uma fonte"
+                    onClick={pickUpload}
+                  >
+                    <FilePlus size={24} color="#5d5d5d" weight="regular" />
+                  </button>
                 </span>
-                <span className="font-box__name font-box__name--placeholder">
-                  {isUpload ? 'Faça upload de uma tipografia' : 'Selecione a fonte da sua marca'}
-                </span>
-                {isUpload ? (
-                  <FilePlus size={24} color="#5d5d5d" weight="regular" />
-                ) : (
-                  <MagnifyingGlass size={24} color="#000000" weight="regular" />
-                )}
-              </button>
+              </div>
             )}
             {pickerOpen ? (
               <FontPicker
