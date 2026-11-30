@@ -120,7 +120,8 @@ export async function downloadFonts(identityName, fonts) {
 
 // "Download todas as versões" of one logo: "[identity name]-logo-principal.zip" with the
 // original file and every monochrome version.
-export async function downloadLogoVersions(identityName, logo, suffix = 'logo-principal') {
+// Zip blob of one logo: the original file and every monochrome version (in "monocromaticas/").
+export async function buildLogoVersionsZip(logo) {
   const files = {}
   const put = async (path, blob) => {
     const extension = extensionOf(path)
@@ -133,5 +134,9 @@ export async function downloadLogoVersions(identityName, logo, suffix = 'logo-pr
   for (const version of logo.monoVersions || []) {
     await put(`monocromaticas/${safeName(version.name)}${extensionOf(version.fileName)}`, version.file)
   }
-  saveBlob(new Blob([zipSync(files)], { type: 'application/zip' }), `${safeName(identityName)}-${suffix}.zip`)
+  return new Blob([zipSync(files)], { type: 'application/zip' })
+}
+
+export async function downloadLogoVersions(identityName, logo, suffix = 'logo-principal') {
+  saveBlob(await buildLogoVersionsZip(logo), `${safeName(identityName)}-${suffix}.zip`)
 }

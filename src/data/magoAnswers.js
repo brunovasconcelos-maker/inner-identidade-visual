@@ -1,13 +1,15 @@
 import { normalize, formatFileSize } from '../utils/format.js'
-import { buildOriginalLogosZip } from '../utils/download.js'
-import { sortLogos } from './logoTypes.js'
+import { buildLogoVersionsZip, buildOriginalLogosZip } from '../utils/download.js'
+import { LOGO_TYPES, sortLogos } from './logoTypes.js'
 import { CATEGORIES, CATEGORY_ORDER, sortColors, sortTones } from './palette.js'
 
 // MOCK of the Mago AI. Replace answerFor() with a real call later: it receives the user
 // text and the identity and resolves with an answer object the chat knows how to render:
-//   { kind: 'logos', logos, zip: null, zipPromise: Promise<{ blob, fileName, sizeLabel }> | null }
-//   (the zip is built when the answer is created; the chat shows a skeleton until it is ready)
-//   { kind: 'noLogos' }
+//   { kind: 'logos', logos, single, missing, zip: null, zipPromise: Promise<{ blob, fileName, sizeLabel }> | null }
+//   (`single` is the label of the one asked type, `missing` the labels of asked types the identity
+//   does not have; the zip is built when the answer is created and the chat shows a skeleton
+//   until it is ready)
+//   { kind: 'noLogos', text? }
 //   { kind: 'unknown', text }
 //   { kind: 'blocks', blocks, category? }  (the color answers; see blocksFor)
 //
@@ -27,18 +29,60 @@ export function matchesLogoIntent(text) {
 
 const plain = (t) => ({ type: 'text', segments: [{ t }] })
 
+// "A", "A e B", "A, B e C".
+const joinList = (items) =>
+  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`
+
+// ---------- logos by type ----------
+
+const LOGO_TYPE_WORDS = {
+  principal: /\b(principal|principais)\b/,
+  secundaria: /\b(secundaria|secundarias)\b/,
+  vertical: /\b(vertical|verticais)\b/,
+  horizontal: /\b(horizontal|horizontais)\b/,
+  tagline: /\b(tagline|taglines|slogan|slogans)\b/,
+}
+const LOGO_TYPE_LABELS = {
+  principal: 'principal',
+  secundaria: 'secundária',
+  vertical: 'vertical',
+  horizontal: 'horizontal',
+  tagline: 'com tagline',
+}
+
+// The logo types a message asks for, in type order. Empty means all of them: "todas", "todos",
+// "tudo" or no type word at all.
+export function askedLogoTypes(text) {
+  const normalized = normalize(text)
+  if (/\b(todas|todos|tudo)\b/.test(normalized)) return []
+  return LOGO_TYPES.map((type) => type.id).filter((id) => LOGO_TYPE_WORDS[id].test(normalized))
+}
+
 export function blocksFor(answer) {
   if (answer.kind === 'blocks') return answer.blocks
   if (answer.kind === 'logos') {
-    return [
-      { type: 'text', segments: [{ t: 'Segue todas as logos que encontrei em' }], link: { label: 'Logos', slug: 'logo' } },
-      { type: 'tiles', logos: answer.logos },
-      ...(answer.logos.length > 1 ? [plain('Ou baixe todas juntas'), { type: 'zip' }] : []),
+    const { logos, single, missing = [] } = answer
+    const blocks = [
+      {
+        type: 'text',
+        segments: [{ t: single ? `Segue a sua logo ${single} em` : 'Segue todas as logos que encontrei em' }],
+        link: { label: 'Logos', slug: 'logo' },
+      },
+      { type: 'tiles', logos },
     ]
+    if (answer.zipPromise) {
+      blocks.push(plain(single ? 'Ou baixe com todas as versões' : 'Ou baixe todas juntas'), { type: 'zip' })
+    }
+    if (missing.length > 0) blocks.push(plain(`Ainda não há logo ${joinList(missing)} nesta identidade.`))
+    return blocks
   }
   if (answer.kind === 'noLogos') {
     return [
-      { type: 'text', segments: [{ t: 'Você ainda não adicionou nenhuma logo.' }], link: { label: 'Adicionar logo', slug: 'logo' } },
+      {
+        type: 'text',
+        segments: [{ t: answer.text || 'Você ainda não adicionou nenhuma logo.' }],
+        link: { label: 'Adicionar logo', slug: 'logo' },
+      },
     ]
   }
   return [plain(answer.text)]
@@ -166,21 +210,38 @@ export async function answerFor(text, identity, history = []) {
     if (color) return categoryAnswer(color, identity)
     return { kind: 'unknown', text: UNKNOWN_TEXT }
   }
-  // Original files only (monochrome versions are not included), ordered by type.
-  const logos = sortLogos(identity.logos || []).map((logo) => ({
+  const asked = askedLogoTypes(text)
+  const mapLogo = (logo) => ({
     id: logo.id,
     type: logo.type,
     file: logo.file,
     fileName: logo.fileName,
-  }))
-  if (logos.length === 0) return { kind: 'noLogos' }
-  const zipPromise =
-    logos.length > 1
-      ? buildOriginalLogosZip(logos).then((blob) => ({
-          blob,
-          fileName: 'Logos.zip',
-          sizeLabel: formatFileSize(blob.size),
-        }))
-      : null
-  return { kind: 'logos', logos, zip: null, zipPromise }
+    monoVersions: logo.monoVersions || [],
+  })
+  const ordered = sortLogos(identity.logos || [])
+  // Originals only in the tiles (monochrome versions are not shown), ordered by type.
+  const logos = (asked.length === 0 ? ordered : ordered.filter((logo) => asked.includes(logo.type))).map(mapLogo)
+  const missingTypes = asked.filter((id) => !logos.some((logo) => logo.type === id))
+  const missingLabels = missingTypes.map((id) => LOGO_TYPE_LABELS[id])
+
+  if (logos.length === 0) {
+    if (asked.length === 0) return { kind: 'noLogos' }
+    const phrase =
+      asked.length === 1 ? `uma logo ${missingLabels[0]}` : `as logos ${joinList(missingLabels)}`
+    return { kind: 'noLogos', text: `Você ainda não adicionou ${phrase}.` }
+  }
+
+  const toZip = (blob, fileName) => ({ blob, fileName, sizeLabel: formatFileSize(blob.size) })
+  // One logo of an asked type: the zip has the original and its monochrome versions, and only
+  // exists when there are versions. Several logos: the zip has the originals.
+  const single = asked.length > 0 && logos.length === 1 ? LOGO_TYPE_LABELS[logos[0].type] : null
+  let zipPromise = null
+  if (single) {
+    if (logos[0].monoVersions.length > 0) {
+      zipPromise = buildLogoVersionsZip(logos[0]).then((blob) => toZip(blob, `Logo-${logos[0].type}.zip`))
+    }
+  } else if (logos.length > 1) {
+    zipPromise = buildOriginalLogosZip(logos).then((blob) => toZip(blob, 'Logos.zip'))
+  }
+  return { kind: 'logos', logos, single, missing: missingLabels, zip: null, zipPromise }
 }
